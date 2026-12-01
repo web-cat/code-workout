@@ -285,7 +285,7 @@ class CodingPrompt < ApplicationRecord
 
     # Now, extract metadata about and rename each test method
     junit.gsub!(
-      /((?:\p{Blank}*\/\/.*\n)|(?:\p{Blank}*\/\*(?:[^*]|(?:\*+[^*\/]))*\*+\/\p{Blank}*\n?))*((?:\s*@(?:Test|Example|Hidden|Screening|(?:Weight|ScoringWeight)\s*\(\s*[0-9]+(?:\.[0-9]*)?\s*\)|(?:Description|Hint|NegativeFeedback)\s*\(\s*"\s*(?:[^"]|\\")*\s*"\s*\)))*)(\s*public\s+void\s+)([a-zA-Z0-9_]+)(\s*\(\s*\))/
+      /((?:\p{Blank}*\/\/.*\n)|(?:\p{Blank}*\/\*(?:[^*]|(?:\*+[^*\/]))*\*+\/\p{Blank}*\n?))*((?:\s*@(?:Test|Example|Hidden|Screening|(?:Weight|ScoringWeight)\s*\(\s*[0-9]+(?:\.[0-9]*)?\s*\)|(?:Description|Hint|NegativeFeedback)\s*\(\s*"\s*(?:[^"\\]|\\.)*\s*"\s*\)))*)(\s*public\s+void\s+)([a-zA-Z0-9_]+)(\s*\(\s*\))/
       ) do |match|
       comment = Regexp.last_match(1)
       attrs = Regexp.last_match(2)
@@ -311,7 +311,7 @@ class CodingPrompt < ApplicationRecord
           desc = $1
         end
         # Attempt to pull description string from attribute, which overrides
-        if attrs =~ /@(?:Description|Hint)\s*\(\s*"\s*((?:[^"]|\\")*)\s*"\s*\)/
+        if attrs =~ /@(?:Description|Hint)\s*\(\s*"\s*((?:[^"\\]|\\.)*)\s*"\s*\)/
           desc = $1.gsub(/\\"/, '"')
         end
         # If no description, try to pull it from the method name
@@ -358,7 +358,7 @@ class CodingPrompt < ApplicationRecord
           nfb = $1
         end
         # Attempt to pull negative feedback string from attributes
-        if attrs =~ /@NegativeFeedback\s*\(\s*"\s*((?:[^"]|\\")*)\s*"\s*\)/
+        if attrs =~ /@NegativeFeedback\s*\(\s*"\s*((?:[^"\\]|\\.)*)\s*"\s*\)/
           nfb = $1.gsub(/\\"/, '"')
         end
         tc.parse_negative_feedback_specifier(nfb)
@@ -409,7 +409,7 @@ class CodingPrompt < ApplicationRecord
 
     # Now, extract metadata about and rename each test method
     junit.gsub!(
-      /((?:\p{Blank}*\/\/.*\n)|(?:\p{Blank}*\/\*(?:[^*]|(?:\*+[^*\/]))*\*+\/\p{Blank}*\n?))*((?:\s*@(?:Test|Example|Hidden|Screening|(?:Weight|ScoringWeight)\s*\(\s*[0-9]+(?:\.[0-9]*)?\s*\)|(?:Description|Hint|NegativeFeedback)\s*\(\s*"\s*(?:[^"]|\\")*\s*"\s*\)))*)(\s*void\s+)([a-zA-Z0-9_]+)(\s*\(\s*\))/
+      /((?:\p{Blank}*\/\/.*\n)|(?:\p{Blank}*\/\*(?:[^*]|(?:\*+[^*\/]))*\*+\/\p{Blank}*\n?))*((?:\s*@(?:Test|Example|Hidden|Screening|(?:Weight|ScoringWeight)\s*\(\s*[0-9]+(?:\.[0-9]*)?\s*\)|(?:Description|Hint|NegativeFeedback)\s*\(\s*"\s*(?:[^"\\]|\\.)*\s*"\s*\)))*)(\s*void\s+)([a-zA-Z0-9_]+)(\s*\(\s*\))/
     ) do |match|
       comment = Regexp.last_match(1)
       attrs = Regexp.last_match(2)
@@ -435,7 +435,7 @@ class CodingPrompt < ApplicationRecord
           desc = $1
         end
         # Attempt to pull description string from attribute, which overrides
-        if attrs =~ /@(?:Description|Hint)\s*\(\s*"\s*((?:[^"]|\\")*)\s*"\s*\)/
+        if attrs =~ /@(?:Description|Hint)\s*\(\s*"\s*((?:[^"\\]|\\.)*)\s*"\s*\)/
           desc = $1.gsub(/\\"/, '"')
         end
         # If no description, try to pull it from the method name
@@ -482,7 +482,7 @@ class CodingPrompt < ApplicationRecord
           nfb = $1
         end
         # Attempt to pull negative feedback string from attributes
-        if attrs =~ /@NegativeFeedback\s*\(\s*"\s*((?:[^"]|\\")*)\s*"\s*\)/
+        if attrs =~ /@NegativeFeedback\s*\(\s*"\s*((?:[^"\\]|\\.)*)\s*"\s*\)/
           nfb = $1.gsub(/\\"/, '"')
         end
         tc.parse_negative_feedback_specifier(nfb)
@@ -559,7 +559,7 @@ class CodingPrompt < ApplicationRecord
           desc = $1
         end
         # Attempt to pull description string from attribute, which overrides
-        if attrs =~ /@(?:Description|Hint)\s*\(\s*"\s*((?:[^"]|\\")*)\s*"\s*\)/
+        if attrs =~ /@(?:Description|Hint)\s*\(\s*"\s*((?:[^"\\]|\\.)*)\s*"\s*\)/
           desc = $1.gsub(/\\"/, '"')
         end
         # If no description, try to pull it from the method name
@@ -606,7 +606,7 @@ class CodingPrompt < ApplicationRecord
           nfb = $1
         end
         # Attempt to pull negative feedback string from attributes
-        if attrs =~ /@NegativeFeedback\s*\(\s*"\s*((?:[^"]|\\")*)\s*"\s*\)/
+        if attrs =~ /@NegativeFeedback\s*\(\s*"\s*((?:[^"\\]|\\.)*)\s*"\s*\)/
           nfb = $1.gsub(/\\"/, '"')
         end
         tc.parse_negative_feedback_specifier(nfb)
