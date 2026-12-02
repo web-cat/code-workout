@@ -2,9 +2,9 @@ class WorkoutOfferingsController < ApplicationController
   # Isn't this handled by authorize_resource already?
   # skip_before_action :authenticate_user!, :only => :practice
 
-  before_action :resolve_section_offering, only: [:show, :practice, :review, :start_attempt]
+  before_action :resolve_section_offering, only: [:show, :practice, :review, :start_attempt, :reset_attempt]
   load_and_authorize_resource
-  skip_authorize_resource :only => [:practice, :activity_log, :error, :start_attempt]
+  skip_authorize_resource :only => [:practice, :activity_log, :error, :start_attempt, :reset_attempt]
   skip_load_resource :only => [:error]
 
   #~ Action methods ...........................................................
@@ -133,6 +133,35 @@ class WorkoutOfferingsController < ApplicationController
       end
     end
     render 'workouts/review'
+  end
+
+
+  # --------------------------------------------------------------
+  def reset_attempt
+    @workout_offering ||= WorkoutOffering.find_by(id: params[:id])
+    unless @workout_offering
+      redirect_to root_path, alert: 'Workout offering not found.' and return
+    end
+
+    is_staff = current_user && (
+      current_user.global_role.andand.is_admin? ||
+      @workout_offering.course_offering.is_staff?(current_user) ||
+      @workout_offering.workout.creator_id == current_user.id ||
+      @workout_offering.workout.owners.exists?(current_user.id)
+    )
+    unless is_staff
+      redirect_to root_path, alert: 'You are not authorized to reset this attempt.' and return
+    end
+
+    scores = WorkoutScore.where(workout_offering_id: @workout_offering.id, user_id: current_user.id)
+    scores.destroy_all
+
+    redirect_to organization_workout_offering_path(
+      organization_id: @workout_offering.course_offering.course.organization.slug,
+      course_id: @workout_offering.course_offering.course.slug,
+      term_id: @workout_offering.course_offering.term.slug,
+      id: @workout_offering.id
+    ), notice: 'Your test attempt has been reset.'
   end
 
 

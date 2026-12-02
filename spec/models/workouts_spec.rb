@@ -375,5 +375,13 @@ describe Workout, type: :model do
       expect(results).to eq(mock_workouts)
     end
   end
+
+  describe "timestamp touching on child exercise associations" do
+    it "configures touch: true on ExerciseWorkout, ExercisePool, and ExercisePoolItem" do
+      expect(ExerciseWorkout.reflect_on_association(:workout).options[:touch]).to eq(true)
+      expect(ExercisePool.reflect_on_association(:workout).options[:touch]).to eq(true)
+      expect(ExercisePoolItem.reflect_on_association(:exercise_pool).options[:touch]).to eq(true)
+    end
+  end
 end
 

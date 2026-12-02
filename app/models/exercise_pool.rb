@@ -2,7 +2,7 @@ class ExercisePool < ApplicationRecord
 
   #~ Relationships ............................................................
 
-  belongs_to :workout, inverse_of: :exercise_pools
+  belongs_to :workout, inverse_of: :exercise_pools, touch: true
   has_many :exercise_pool_items,
     -> { order('exercise_pool_items.position ASC') },
     inverse_of: :exercise_pool,

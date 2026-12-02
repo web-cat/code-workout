@@ -916,4 +916,58 @@ RSpec.describe WorkoutOfferingsController, type: :controller do
       expect(controller.instance_variable_get(:@exs)).to eq([assigned_ex])
     end
   end
+
+  describe "POST #reset_attempt" do
+    let(:org) { FactoryBot.build_stubbed(:organization, id: 1, slug: 'vt') }
+    let(:course) { FactoryBot.build_stubbed(:course, id: 1, slug: 'cs1114', organization: org) }
+    let(:term) { FactoryBot.build_stubbed(:term, id: 1, slug: 'fall2026') }
+    let(:course_offering) { FactoryBot.build_stubbed(:course_offering, id: 1, course: course, term: term) }
+    let(:workout) { FactoryBot.build_stubbed(:workout, id: 10, creator_id: 999) }
+    let(:workout_offering) do
+      FactoryBot.build_stubbed(
+        :workout_offering,
+        id: 201,
+        course_offering: course_offering,
+        workout: workout
+      )
+    end
+    let(:staff_user) { FactoryBot.build_stubbed(:user, id: 10) }
+    let(:student_user) { FactoryBot.build_stubbed(:user, id: 20) }
+
+    before do
+      allow(controller).to receive(:authenticate_user!).and_return(true)
+      allow(WorkoutOffering).to receive(:find).and_return(workout_offering)
+      allow(WorkoutOffering).to receive(:find_by).and_return(workout_offering)
+      allow(workout).to receive(:owners).and_return(double(exists?: false))
+    end
+
+    it "allows course staff to reset their attempt and redirects to the offering page" do
+      allow(controller).to receive(:current_user).and_return(staff_user)
+      allow(course_offering).to receive(:is_staff?).with(staff_user).and_return(true)
+      scores_rel = double('WorkoutScoresRelation', exists?: false)
+      expect(WorkoutScore).to receive(:where).with(workout_offering_id: 201, user_id: staff_user.id).and_return(scores_rel)
+      expect(scores_rel).to receive(:destroy_all)
+
+      post :reset_attempt, params: { id: '201' }
+
+      expect(response).to redirect_to(organization_workout_offering_path(
+        organization_id: 'vt',
+        course_id: 'cs1114',
+        term_id: 'fall2026',
+        id: 201
+      ))
+      expect(flash[:notice]).to eq('Your test attempt has been reset.')
+    end
+
+    it "rejects non-staff students without destroying scores" do
+      allow(controller).to receive(:current_user).and_return(student_user)
+      allow(course_offering).to receive(:is_staff?).with(student_user).and_return(false)
+      expect(WorkoutScore).not_to receive(:where)
+
+      post :reset_attempt, params: { id: '201' }
+
+      expect(response).to redirect_to(root_path)
+      expect(flash[:alert]).to eq('You are not authorized to reset this attempt.')
+    end
+  end
 end

@@ -213,4 +213,63 @@ describe "workouts/show", type: :view do
       expect(rendered).not_to include("Review Workout")
     end
   end
+
+  context "Reset My Attempt button and stale workout notice for staff" do
+    let(:staff_score) do
+      double(
+        "WorkoutScore",
+        id: 20,
+        closed?: false,
+        score: 0,
+        show_score?: true,
+        started_at: 1.hour.ago,
+        created_at: 1.hour.ago,
+        last_attempted_at: 1.hour.ago,
+        updated_at: 1.hour.ago,
+        attempt_number: 1,
+        workout_score_exercises: []
+      )
+    end
+
+    before do
+      assign(:past_scores, [staff_score])
+      assign(:workout_score, staff_score)
+      assign(:active_score, staff_score)
+      assign(:can_retake, false)
+    end
+
+    it "displays 'Reset My Attempt' button for course staff when they have an attempt" do
+      assign(:is_staff, true)
+      assign(:manages_course, true)
+
+      render
+      expect(rendered).to include("Reset My Attempt")
+    end
+
+    it "does not display 'Reset My Attempt' button for students" do
+      assign(:is_staff, false)
+      assign(:manages_course, false)
+
+      render
+      expect(rendered).not_to include("Reset My Attempt")
+    end
+
+    it "displays stale workout notice to staff when workout updated_at is newer than attempt created_at" do
+      assign(:is_staff, true)
+      assign(:manages_course, true)
+      allow(workout).to receive(:updated_at).and_return(10.minutes.ago)
+
+      render
+      expect(rendered).to include("This workout has been edited since your attempt began.")
+    end
+
+    it "does not display stale workout notice when workout updated_at is older than attempt created_at" do
+      assign(:is_staff, true)
+      assign(:manages_course, true)
+      allow(workout).to receive(:updated_at).and_return(2.hours.ago)
+
+      render
+      expect(rendered).not_to include("This workout has been edited since your attempt began.")
+    end
+  end
 end
