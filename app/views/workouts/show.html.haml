@@ -178,8 +178,21 @@
         = link_to 'Edit Workout',
           edit_workout_path(id: @workout.id),
           class: 'btn btn-default'
+    - if @workout_offering && is_staff && (active_score.present? || past_scores.present?)
+      = button_to 'Reset My Attempt',
+        reset_attempt_workout_offering_path(@workout_offering),
+        method: :post,
+        class: 'btn btn-warning',
+        form: { style: 'display: inline-block;' }
 %br
 %br
+
+- current_staff_score = active_score || workout_score
+- if @workout_offering && is_staff && current_staff_score && @workout.updated_at && current_staff_score.try(:created_at) && @workout.updated_at > current_staff_score.created_at
+  .alert.alert-info
+    This workout has been edited since your attempt began. Use
+    %strong Reset My Attempt
+    to test the updated version.
 
 - if @workout_offering && past_scores.present? && (is_staff || is_admin)
   -# To show to students: || (multiple_allowed && past_scores.any? { |s| s.closed? }))

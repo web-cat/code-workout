@@ -2,7 +2,7 @@ class ExercisePoolItem < ApplicationRecord
 
   #~ Relationships ............................................................
 
-  belongs_to :exercise_pool, inverse_of: :exercise_pool_items
+  belongs_to :exercise_pool, inverse_of: :exercise_pool_items, touch: true
   belongs_to :exercise, inverse_of: :exercise_pool_items
   acts_as_list scope: :exercise_pool
 

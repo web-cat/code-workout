@@ -33,7 +33,7 @@ class ExerciseWorkout < ApplicationRecord
   #~ Relationships ............................................................
 
   belongs_to :exercise, inverse_of: :exercise_workouts
-  belongs_to :workout, inverse_of: :exercise_workouts
+  belongs_to :workout, inverse_of: :exercise_workouts, touch: true
   acts_as_list scope: :workout
 
 
