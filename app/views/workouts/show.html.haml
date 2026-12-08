@@ -179,11 +179,10 @@
           edit_workout_path(id: @workout.id),
           class: 'btn btn-default'
     - if @workout_offering && is_staff && (active_score.present? || past_scores.present?)
-      = button_to 'Reset My Attempt',
+      = link_to 'Reset My Attempt',
         reset_attempt_workout_offering_path(@workout_offering),
         method: :post,
-        class: 'btn btn-warning',
-        form: { style: 'display: inline-block;' }
+        class: 'btn btn-warning'
 %br
 %br
 
