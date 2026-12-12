@@ -4,7 +4,7 @@ class WorkoutOfferingsController < ApplicationController
 
   before_action :resolve_section_offering, only: [:show, :practice, :review, :start_attempt, :reset_attempt]
   load_and_authorize_resource
-  skip_authorize_resource :only => [:practice, :activity_log, :error, :start_attempt, :reset_attempt]
+  skip_authorize_resource :only => [:practice, :activity_log, :error, :start_attempt, :reset_attempt, :export_exercise_scores]
   skip_load_resource :only => [:error]
 
   #~ Action methods ...........................................................
@@ -162,6 +162,47 @@ class WorkoutOfferingsController < ApplicationController
       term_id: @workout_offering.course_offering.term.slug,
       id: @workout_offering.id
     ), notice: 'Your test attempt has been reset.'
+  end
+
+
+  # --------------------------------------------------------------
+  def export_exercise_scores
+    @workout_offering ||= WorkoutOffering.find_by(id: params[:id])
+    unless @workout_offering
+      redirect_to root_path, alert: 'Workout offering not found.' and return
+    end
+
+    workout = @workout_offering.workout
+    course_offering = @workout_offering.course_offering
+    is_staff = current_user && (
+      current_user.global_role.andand.is_admin? ||
+      course_offering.is_staff?(current_user) ||
+      workout.creator_id == current_user.id ||
+      workout.owners.exists?(current_user.id)
+    )
+    unless is_staff
+      redirect_to root_path, alert: 'You are not authorized to export scores for this workout.' and return
+    end
+
+    all_sections = params[:all_sections].nil? ? true : params[:all_sections].to_b
+    offerings = if all_sections
+      WorkoutOffering.joins(:course_offering)
+                     .where(
+                       workout_id: workout.id,
+                       course_offerings: {
+                         course_id: course_offering.course_id,
+                         term_id: course_offering.term_id
+                       }
+                     )
+                     .includes(course_offering: [:course, :term])
+                     .to_a
+    else
+      [@workout_offering]
+    end
+
+    csv_data = WorkoutOffering.export_exercise_scores_csv(offerings, workout)
+    filename = "#{workout.name.parameterize}-exercise-scores.csv"
+    send_data csv_data, filename: filename, type: 'text/csv; charset=utf-8'
   end
 
 

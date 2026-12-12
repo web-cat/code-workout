@@ -521,5 +521,109 @@ describe WorkoutOffering, type: :model do
       expect(wo.errors[:time_limit]).to be_empty
     end
   end
+
+  describe ".export_exercise_scores_csv" do
+    let(:course) { FactoryBot.build_stubbed(:course, id: 1, number: 'CS 1114', name: 'Intro to Software Design') }
+    let(:term) { FactoryBot.build_stubbed(:term, id: 2, season: 300, year: 2026, slug: 'fall2026') }
+    let(:course_offering) { FactoryBot.build_stubbed(:course_offering, id: 10, course: course, term: term, label: 'MWF 9:05') }
+    let(:workout) { FactoryBot.build_stubbed(:workout, id: 5, name: 'Lab 1') }
+    let(:workout_offering) { FactoryBot.build_stubbed(:workout_offering, id: 20, course_offering: course_offering, workout: workout) }
+    let(:student) { FactoryBot.build_stubbed(:user, id: 100, email: 'student@vt.edu') }
+
+    let(:ex1) { FactoryBot.build_stubbed(:exercise, id: 101, name: 'Ex 1', experience: 10) }
+    let(:ex2) { FactoryBot.build_stubbed(:exercise, id: 102, name: 'Ex 2', experience: 10) }
+
+    let(:ev1) { FactoryBot.build_stubbed(:exercise_version, id: 201, exercise_id: 101) }
+
+    it "exports one row per WorkoutScore with leftmost metadata, all pool candidates, and IRT metrics" do
+      require 'csv'
+      allow(term).to receive(:display_name).and_return('Fall 2026')
+      allow(workout).to receive(:exercise_pools).and_return(double(any?: false))
+      allow(workout).to receive(:exercises).and_return([ex1, ex2])
+      allow(workout).to receive(:exercise_workouts).and_return([])
+
+      t0 = Time.zone.parse('2026-10-01 10:00:00')
+      t1 = Time.zone.parse('2026-10-01 10:01:00')
+      t2 = Time.zone.parse('2026-10-01 10:03:30')
+
+      cpa2 = CodingPromptAnswer.new(id: 502, error: 'NullPointerException')
+      pa2 = double('PromptAnswer', actable_type: 'CodingPromptAnswer', actable_id: 502, specific: cpa2)
+
+      att1 = Attempt.new(id: 301, user: student, exercise_version: ev1, score: 0.0, submit_time: t1)
+      allow(att1).to receive(:prompt_answers).and_return([])
+      att2 = Attempt.new(id: 302, user: student, exercise_version: ev1, score: 10.0, submit_time: t2)
+      allow(att2).to receive(:prompt_answers).and_return([pa2])
+
+      wse1 = double('WorkoutScoreExercise', exercise_id: 101, points: 10.0)
+      ws = FactoryBot.build_stubbed(
+        :workout_score,
+        id: 401,
+        workout_offering: workout_offering,
+        workout: workout,
+        user: student,
+        user_id: student.id,
+        attempt_number: 1,
+        score: 10.0,
+        started_at: t0,
+        completed_at: t2,
+        last_attempted_at: t2
+      )
+      allow(ws).to receive(:workout_score_exercises).and_return([wse1])
+      allow(ws).to receive(:attempts).and_return([att1, att2])
+      allow(ws).to receive(:scored_attempts).and_return([att2])
+      allow(ws).to receive(:read_attribute).with(:started_at).and_return(t0)
+
+      ws_rel = double('WorkoutScoreRelation')
+      allow(WorkoutScore).to receive(:where).with(workout_offering_id: [20]).and_return(ws_rel)
+      allow(ws_rel).to receive(:includes).and_return(ws_rel)
+      allow(ws_rel).to receive(:order).and_return([ws])
+
+      tcr_rel = double('TestCaseResultRelation')
+      allow(TestCaseResult).to receive(:where).with(coding_prompt_answer_id: [502]).and_return(tcr_rel)
+      allow(tcr_rel).to receive(:group).with(:coding_prompt_answer_id).and_return(tcr_rel)
+      allow(tcr_rel).to receive(:pluck).and_return([[502, 4, 3]])
+
+      csv_str = WorkoutOffering.export_exercise_scores_csv([workout_offering], workout)
+      rows = CSV.parse(csv_str, headers: true)
+
+      expect(rows.size).to eq(1)
+      row = rows.first
+
+      expect(row['course']).to eq('CS 1114')
+      expect(row['term']).to eq('Fall 2026')
+      expect(row['section']).to eq('MWF 9:05')
+      expect(row['workout']).to eq('Lab 1')
+      expect(row['user_id']).to eq('100')
+      expect(row['email']).to eq('student@vt.edu')
+      expect(row['workout_score_id']).to eq('401')
+      expect(row['workout_attempt_number']).to eq('1')
+      expect(row['workout_score']).to eq('10.0')
+      expect(row['workout_max_points']).to eq('10.0')
+      expect(row['workout_started_at']).to eq(t0.iso8601)
+      expect(row['workout_finished_at']).to eq(t2.iso8601)
+
+      # Assigned exercise (ex_101)
+      expect(row['ex_101_assigned']).to eq('1')
+      expect(row['ex_101_max_points']).to eq('10.0')
+      expect(row['ex_101_score']).to eq('10.0')
+      expect(row['ex_101_correct']).to eq('1')
+      expect(row['ex_101_first_attempt_score']).to eq('0.0')
+      expect(row['ex_101_first_attempt_correct']).to eq('0')
+      expect(row['ex_101_attempts']).to eq('2')
+      expect(row['ex_101_first_attempt_time']).to eq(t1.iso8601)
+      expect(row['ex_101_finish_time']).to eq(t2.iso8601)
+      expect(row['ex_101_time_spent']).to eq('150.0')
+      expect(row['ex_101_exercise_version_id']).to eq('201')
+      expect(row['ex_101_tests_passed']).to eq('3')
+      expect(row['ex_101_tests_total']).to eq('4')
+      expect(row['ex_101_error']).to eq('NullPointerException')
+
+      # Unassigned pool candidate (ex_102)
+      expect(row['ex_102_assigned']).to eq('0')
+      expect(row['ex_102_score']).to be_nil
+      expect(row['ex_102_attempts']).to be_nil
+      expect(row['ex_102_error']).to be_nil
+    end
+  end
 end
 

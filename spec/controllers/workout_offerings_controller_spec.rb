@@ -970,4 +970,98 @@ RSpec.describe WorkoutOfferingsController, type: :controller do
       expect(flash[:alert]).to eq('You are not authorized to reset this attempt.')
     end
   end
+
+  describe "GET #export_exercise_scores" do
+    let(:org) { FactoryBot.build_stubbed(:organization, id: 1, slug: 'vt') }
+    let(:course) { FactoryBot.build_stubbed(:course, id: 1, slug: 'cs1114', organization: org) }
+    let(:term) { FactoryBot.build_stubbed(:term, id: 1, slug: 'fall2026') }
+    let(:course_offering) { FactoryBot.build_stubbed(:course_offering, id: 1, course: course, term: term) }
+    let(:workout) { FactoryBot.build_stubbed(:workout, id: 10, name: 'Lab 1', creator_id: 999) }
+    let(:workout_offering) do
+      FactoryBot.build_stubbed(
+        :workout_offering,
+        id: 201,
+        course_offering: course_offering,
+        workout: workout
+      )
+    end
+    let(:other_offering) { FactoryBot.build_stubbed(:workout_offering, id: 202, workout: workout) }
+    let(:staff_user) { FactoryBot.build_stubbed(:user, id: 10) }
+    let(:student_user) { FactoryBot.build_stubbed(:user, id: 20) }
+
+    before do
+      allow(controller).to receive(:authenticate_user!).and_return(true)
+      allow(WorkoutOffering).to receive(:find).and_return(workout_offering)
+      allow(WorkoutOffering).to receive(:find_by).and_return(workout_offering)
+      allow(workout).to receive(:owners).and_return(double(exists?: false))
+    end
+
+    it "exports CSV across all sections by default for course staff" do
+      allow(controller).to receive(:current_user).and_return(staff_user)
+      allow(course_offering).to receive(:is_staff?).with(staff_user).and_return(true)
+
+      rel = double('WorkoutOfferingRelation')
+      allow(WorkoutOffering).to receive(:joins).with(:course_offering).and_return(rel)
+      allow(rel).to receive(:where).with(
+        workout_id: workout.id,
+        course_offerings: { course_id: course_offering.course_id, term_id: course_offering.term_id }
+      ).and_return(rel)
+      allow(rel).to receive(:includes).and_return(rel)
+      allow(rel).to receive(:to_a).and_return([workout_offering, other_offering])
+
+      expect(WorkoutOffering).to receive(:export_exercise_scores_csv)
+        .with([workout_offering, other_offering], workout)
+        .and_return("course,term\n")
+
+      get :export_exercise_scores, params: {
+        organization_id: 'vt',
+        course_id: 'cs1114',
+        term_id: 'fall2026',
+        id: '201',
+        format: :csv
+      }
+
+      expect(response.status).to eq(200)
+      expect(response.content_type).to include('text/csv')
+      expect(response.body).to eq("course,term\n")
+    end
+
+    it "exports CSV for only the current section when all_sections=false" do
+      allow(controller).to receive(:current_user).and_return(staff_user)
+      allow(course_offering).to receive(:is_staff?).with(staff_user).and_return(true)
+
+      expect(WorkoutOffering).to receive(:export_exercise_scores_csv)
+        .with([workout_offering], workout)
+        .and_return("course,term\n")
+
+      get :export_exercise_scores, params: {
+        organization_id: 'vt',
+        course_id: 'cs1114',
+        term_id: 'fall2026',
+        id: '201',
+        all_sections: 'false',
+        format: :csv
+      }
+
+      expect(response.status).to eq(200)
+      expect(response.body).to eq("course,term\n")
+    end
+
+    it "rejects non-staff students" do
+      allow(controller).to receive(:current_user).and_return(student_user)
+      allow(course_offering).to receive(:is_staff?).with(student_user).and_return(false)
+      expect(WorkoutOffering).not_to receive(:export_exercise_scores_csv)
+
+      get :export_exercise_scores, params: {
+        organization_id: 'vt',
+        course_id: 'cs1114',
+        term_id: 'fall2026',
+        id: '201',
+        format: :csv
+      }
+
+      expect(response).to redirect_to(root_path)
+      expect(flash[:alert]).to eq('You are not authorized to export scores for this workout.')
+    end
+  end
 end

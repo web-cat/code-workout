@@ -179,11 +179,18 @@
           edit_workout_path(id: @workout.id),
           class: 'btn btn-default'
     - if @workout_offering && is_staff && (active_score.present? || past_scores.present?)
-      = button_to 'Reset My Attempt',
+      = link_to 'Reset My Attempt',
         reset_attempt_workout_offering_path(@workout_offering),
         method: :post,
-        class: 'btn btn-warning',
-        form: { style: 'display: inline-block;' }
+        class: 'btn btn-warning'
+    - if @workout_offering && is_staff
+      = link_to 'Download Exercise Scores (CSV)',
+        organization_workout_offering_export_exercise_scores_path(organization_id: @organization.slug,
+          course_id: @course.slug,
+          term_id: @term.slug,
+          id: @workout_offering.id,
+          format: :csv),
+        class: 'btn btn-default'
 %br
 %br
 
