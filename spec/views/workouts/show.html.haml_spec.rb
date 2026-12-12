@@ -271,5 +271,19 @@ describe "workouts/show", type: :view do
       render
       expect(rendered).not_to include("This workout has been edited since your attempt began.")
     end
+
+    it "displays 'Download Exercise Scores (CSV)' button for staff" do
+      assign(:is_staff, true)
+      assign(:manages_course, true)
+      render
+      expect(rendered).to include("Download Exercise Scores (CSV)")
+    end
+
+    it "hides 'Download Exercise Scores (CSV)' button for students" do
+      assign(:is_staff, false)
+      assign(:manages_course, false)
+      render
+      expect(rendered).not_to include("Download Exercise Scores (CSV)")
+    end
   end
 end

@@ -488,6 +488,7 @@ Rails.application.routes.draw do
     get ':course_id/:term_id/find_offering/:workout_name' => 'workouts#find_offering', as: :find_workout_offering
     get ':course_id/:term_id/:id/error' => 'workout_offerings#error', as: :workout_offering_error
     get ':course_id/:term_id/:id/activity_log' => 'workout_offerings#activity_log', as: :workout_offering_activity_log
+    get ':course_id/:term_id/:id/export_exercise_scores' => 'workout_offerings#export_exercise_scores', as: :workout_offering_export_exercise_scores
     get ':course_id/:term_id/:workout_offering_id/:id' => 'exercises#practice', as: :workout_offering_exercise
     patch ':course_id/:term_id/:workout_offering_id/:id' => 'exercises#evaluate', as: :workout_offering_exercise_evaluate
     get ':course_id/:term_id/:workout_offering_id/review/:review_user_id/:id' => 'exercises#practice', as: :workout_offering_exercise_review

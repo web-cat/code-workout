@@ -572,6 +572,185 @@ class WorkoutOffering < ApplicationRecord
   end
 
   #~ Private instance methods .................................................
+  EXERCISE_SCORE_EXPORT_METRICS = %w[
+    assigned max_points score correct
+    first_attempt_score first_attempt_correct
+    attempts first_attempt_time finish_time time_spent
+    exercise_version_id tests_passed tests_total error
+  ].freeze
+
+  # Exports per-exercise score and IRT-relevant metrics as a CSV string,
+  # with one row per WorkoutScore (workout attempt) across the given offerings.
+  def self.export_exercise_scores_csv(workout_offerings, workout)
+    require 'csv'
+    offerings = Array(workout_offerings).compact
+    exercises = export_candidate_exercises(workout)
+
+    scores = WorkoutScore
+      .where(workout_offering_id: offerings.map(&:id))
+      .includes(
+        :user,
+        :workout,
+        :workout_score_exercises,
+        { workout_offering: { course_offering: [:course, :term] } },
+        { scored_attempts: [:exercise_version, { prompt_answers: :actable }] },
+        { attempts: [:exercise_version, { prompt_answers: :actable }] }
+      )
+      .order(:workout_offering_id, :user_id, :attempt_number, :id)
+
+    test_counts_by_cpa_id = preload_test_case_counts(scores)
+    legacy_points = workout.exercise_workouts.each_with_object({}) do |ew, h|
+      h[ew.exercise_id] = ew.points || 1.0
+    end
+
+    base_headers = %w[
+      course term section workout
+      user_id email
+      workout_score_id workout_attempt_number
+      workout_score workout_max_points
+      workout_started_at workout_finished_at
+    ]
+    exercise_headers = exercises.flat_map do |ex|
+      EXERCISE_SCORE_EXPORT_METRICS.map { |metric| "ex_#{ex.id}_#{metric}" }
+    end
+
+    CSV.generate(headers: true) do |csv|
+      csv << (base_headers + exercise_headers)
+
+      scores.each do |ws|
+        co = ws.workout_offering.course_offering
+        assigned_points = if ws.workout_score_exercises.any?
+          ws.workout_score_exercises.each_with_object({}) do |wse, h|
+            h[wse.exercise_id] = wse.points || 1.0
+          end
+        else
+          exercises.each_with_object({}) do |ex, h|
+            h[ex.id] = legacy_points[ex.id] || ex.experience.to_f
+          end
+        end
+
+        attempts_by_ex = ws.attempts.group_by { |a| a.exercise_version&.exercise_id }
+        scoring_by_ex = ws.scored_attempts.each_with_object({}) do |a, h|
+          ex_id = a.exercise_version&.exercise_id
+          h[ex_id] ||= a if ex_id
+        end
+
+        workout_max_pts = assigned_points.values.sum.to_f
+        started_at = ws.read_attribute(:started_at)&.iso8601
+        finished_at = (ws.completed_at || ws.last_attempted_at)&.iso8601
+
+        row = [
+          co.course.number || co.course.name,
+          co.term.display_name,
+          co.label.presence || co.display_name,
+          ws.workout.name,
+          ws.user_id,
+          ws.user&.email,
+          ws.id,
+          ws.attempt_number,
+          ws.score,
+          workout_max_pts,
+          started_at,
+          finished_at
+        ]
+
+        exercises.each do |ex|
+          row.concat(
+            build_exercise_export_cells(
+              ex,
+              assigned_points,
+              attempts_by_ex[ex.id],
+              scoring_by_ex[ex.id],
+              test_counts_by_cpa_id
+            )
+          )
+        end
+
+        csv << row
+      end
+    end
+  end
+
+  def self.export_candidate_exercises(workout)
+    if workout.exercise_pools.any?
+      workout.exercise_pools.order(:position, :id).flat_map do |pool|
+        pool.exercise_pool_items.order(:position, :id).includes(:exercise).map(&:exercise)
+      end.compact.uniq(&:id)
+    else
+      workout.exercises.to_a
+    end
+  end
+  private_class_method :export_candidate_exercises
+
+  def self.preload_test_case_counts(scores)
+    cpa_ids = scores.flat_map do |ws|
+      (ws.scored_attempts + ws.attempts).flat_map do |att|
+        att.prompt_answers.filter_map do |pa|
+          pa.actable_id if pa.actable_type == 'CodingPromptAnswer'
+        end
+      end
+    end.uniq
+
+    return {} if cpa_ids.empty?
+
+    TestCaseResult
+      .where(coding_prompt_answer_id: cpa_ids)
+      .group(:coding_prompt_answer_id)
+      .pluck(
+        :coding_prompt_answer_id,
+        Arel.sql('COUNT(*)'),
+        Arel.sql('SUM(CASE WHEN pass = 1 THEN 1 ELSE 0 END)')
+      ).each_with_object({}) do |(cpa_id, total, passed), h|
+        h[cpa_id] = [total.to_i, passed.to_i]
+      end
+  end
+  private_class_method :preload_test_case_counts
+
+  def self.build_exercise_export_cells(ex, assigned_points, ex_attempts, scoring_att, test_counts_by_cpa_id)
+    unless assigned_points.key?(ex.id)
+      return [0] + Array.new(EXERCISE_SCORE_EXPORT_METRICS.size - 1, nil)
+    end
+
+    max_pts = assigned_points[ex.id] || ex.experience.to_f
+    sorted_attempts = Array(ex_attempts).sort_by { |a| [a.submit_time || Time.at(0), a.id || 0] }
+
+    if sorted_attempts.empty?
+      return [1, max_pts, 0.0, 0, nil, nil, 0, nil, nil, nil, nil, nil, nil, nil]
+    end
+
+    first_att = sorted_attempts.first
+    last_att = sorted_attempts.last
+    final_att = scoring_att || last_att
+
+    score_val = final_att.score.to_f
+    correct_val = (max_pts > 0 && score_val >= max_pts) ? 1 : 0
+    first_score = first_att.score.to_f
+    first_correct = (max_pts > 0 && first_score >= max_pts) ? 1 : 0
+    time_spent = (first_att.submit_time && last_att.submit_time) ? (last_att.submit_time - first_att.submit_time).round(2) : nil
+
+    cpa = final_att.prompt_answers.map(&:specific).find { |pa| pa.is_a?(CodingPromptAnswer) }
+    t_total, t_passed = cpa ? (test_counts_by_cpa_id[cpa.id] || [0, 0]) : [nil, nil]
+    err_val = cpa&.error.presence
+
+    [
+      1,
+      max_pts,
+      score_val,
+      correct_val,
+      first_score,
+      first_correct,
+      sorted_attempts.size,
+      first_att.submit_time&.iso8601,
+      final_att.submit_time&.iso8601,
+      time_spent,
+      final_att.exercise_version_id,
+      t_passed,
+      t_total,
+      err_val
+    ]
+  end
+  private_class_method :build_exercise_export_cells
+
   private
 
   def time_limit_required_for_multiple_attempts
