@@ -182,7 +182,7 @@
       = link_to 'Reset My Attempt',
         reset_attempt_workout_offering_path(@workout_offering),
         method: :post,
-        class: 'btn btn-warning'
+        class: 'btn btn-default'
     - if @workout_offering && is_staff
       = link_to 'Download Exercise Scores (CSV)',
         organization_workout_offering_export_exercise_scores_path(organization_id: @organization.slug,
